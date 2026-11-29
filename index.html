@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>堆象圖說</title>
+<meta name="description" content="堆象圖說 — 線裝本으로 엮어 WebGPU로 펼쳐 읽는 도설">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600&family=Noto+Serif+TC:wght@600&display=swap">
+<link rel="stylesheet" href="viewer/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='3' width='22' height='26' fill='%23a77d3c'/%3E%3Crect x='8' y='5' width='5' height='15' fill='%23efe6cf'/%3E%3Cg stroke='%239e362d' stroke-width='1.6'%3E%3Cpath d='M24 4v24'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="modulepreload" href="viewer/main.js">
+</head>
+<body>
+<canvas id="stage" aria-label="3D 線裝本 뷰어"></canvas>
+
+<header class="bar top">
+  <div class="brand"><span class="seal">堆象</span><span class="name">堆象圖說</span></div>
+  <div class="tools">
+    <button id="btn-toc" title="목차 (T)">目錄</button>
+    <button id="btn-view" title="시점 초기화 (R, 두 번 클릭)">시점</button>
+    <button id="btn-sound" title="넘기는 소리 (M)">소리</button>
+    <button id="btn-full" title="전체 화면 (F)">전체</button>
+    <a class="btn" href="quadrature_plates.pdf" download title="PDF 원본 내려받기">PDF</a>
+    <button id="btn-help" title="도움말 (?)">?</button>
+  </div>
+</header>
+
+<footer class="bar bottom">
+  <button id="btn-last" class="nav" title="끝으로 (End)">⇤</button>
+  <button id="btn-next" class="nav main" title="다음 장 (←)">◀ 다음</button>
+  <input id="slider" type="range" min="0" max="29" step="1" value="0" dir="rtl" aria-label="위치">
+  <form id="goto" autocomplete="off">
+    <input id="page-in" inputmode="numeric" pattern="[0-9]*" aria-label="쪽 번호" title="쪽 번호 입력 후 Enter (G)">
+    <span class="of">/ <span id="total">–</span> 쪽</span>
+    <button type="submit">가기</button>
+  </form>
+  <button id="btn-prev" class="nav main" title="이전 장 (→)">이전 ▶</button>
+  <button id="btn-first" class="nav" title="처음으로 (Home)">⇥</button>
+</footer>
+<div id="status" aria-live="polite"></div>
+<div id="stream"></div>
+
+<aside id="toc" class="panel hidden">
+  <button class="close" aria-label="닫기">×</button>
+  <h2>目錄</h2>
+  <ol></ol>
+</aside>
+
+<aside id="help" class="panel hidden">
+  <button class="close" aria-label="닫기">×</button>
+  <h2>읽는 법</h2>
+  <p>오른쪽을 묶은 線裝本입니다. 한 장(張)은 PDF 한 쪽을 판심(版心)에서 접은 것이며, 앞면은 왼쪽에, 뒷면은 넘긴 뒤 오른쪽에 보입니다.</p>
+  <dl>
+    <dt>← · PageDown · Space</dt><dd>다음 장</dd>
+    <dt>→ · PageUp · Shift+Space</dt><dd>이전 장</dd>
+    <dt>Home / End</dt><dd>앞표지 / 뒤표지</dd>
+    <dt>G</dt><dd>쪽 번호로 가기</dd>
+    <dt>T</dt><dd>목차</dd>
+    <dt>휠 · + / −</dt><dd>확대 / 축소</dd>
+    <dt>오른쪽 끌기 · Shift+끌기 · ↑↓</dt><dd>시점 돌리기</dd>
+    <dt>R · 두 번 클릭</dt><dd>시점 초기화</dd>
+    <dt>클릭</dt><dd>책등 왼쪽 = 다음, 오른쪽 = 이전</dd>
+    <dt>끌어 넘기기</dt><dd>오른쪽으로 = 다음, 왼쪽으로 = 이전</dd>
+    <dt>F · M</dt><dd>전체 화면 · 소리</dd>
+  </dl>
+</aside>
+
+<div id="loading">
+  <div class="ld-title">堆象圖說</div>
+  <div class="ld-bar"><div id="loading-bar"></div></div>
+  <div id="loading-msg">불러오는 중…</div>
+</div>
+<div id="fallback" class="hidden">
+  <div class="ld-title">堆象圖說</div>
+  <p id="fallback-msg"></p>
+  <p><a href="quadrature_plates.pdf">PDF로 바로 보기</a></p>
+</div>
+<noscript><p style="color:#eee;padding:2em">JavaScript와 WebGPU가 필요합니다. <a href="quadrature_plates.pdf">PDF로 보기</a></p></noscript>
+<script type="module" src="viewer/main.js"></script>
+</body>
+</html>
