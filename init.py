@@ -30,7 +30,7 @@ Principles
   火體山    : Correct nominal cubic layers with measured contour areas; sector refinement reduces error.
   朱青黑墨  : Vermilion auxiliary lines, blue deficits, and black excesses follow the textual color notation.
   正負      : Treat the well and crater as negative terms; truncate the crater by omitting its first two layers.
-  正方嵐峰更落一積: Apply the series to cumulative heights and compare mean-contour and individual sums.
+  正方嵐峯更落一積: Apply the series to cumulative heights and compare mean-contour and individual sums.
   弧田過不足: Refine inner and outer arcs by radius growth, center movement, and rotation using 八線表 values.
   土體山圓亭析層: Multiply each contour-corrected circular section by its thin-layer height.
   繩圍弧田: Combine convex and concave arc fields as positive and negative areas.
@@ -571,7 +571,7 @@ def compute_p12(g):
     return dict(factor=factor, nominal=nominal, negative=negative, net=net)
 
 
-# ───────────────────────── 13면: 火體山 · 正方嵐峰更落一積 ─────────────────────────
+# ───────────────────────── 13면: 火體山 · 正方嵐峯更落一積 ─────────────────────────
 def triangular_stack(n):
     return n * (n + 1) * (n + 2) / 6
 
@@ -589,14 +589,14 @@ def ridge_area_factor(mountain):
 
 
 def compute_p13():
-    section("火體山 · 正方嵐峰更落一積")
+    section("火體山 · 正方嵐峯更落一積")
     n = 5
     s_n = triangular_stack(n)
     check("五 三角垜積", 35, s_n)
     coefficient = (3 * n * n + 6 * n + 1) / 10
     check("更落一率", 10.6, coefficient)
     combined = coefficient * s_n
-    check("正方嵐峰更落一積", 371, combined)
+    check("正方嵐峯更落一積", 371, combined)
     base = sum(triangular_stack(j) for j in range(1, n + 1))
     check("三角垜積 逐山本數", 70, base)
     height_correction = combined - base
@@ -1768,10 +1768,10 @@ def page12(g):
 
 
 def page13(g):
-    o = [r"\newpage\noindent\begin{tikzpicture}[x=1cm,y=1cm]", plate("火體山 正方嵐峰更落一積", "十三"),
+    o = [r"\newpage\noindent\begin{tikzpicture}[x=1cm,y=1cm]", plate("火體山 正方嵐峯更落一積", "十三"),
          r"\draw[line width=0.65pt] (0.34,3.396) -- (12.82,3.396);",
          r"\draw[line width=0.65pt] (-12.82,3.396) -- (-0.34,3.396);"]
-    o.append(vtext([("遞增群峰", {"font": r"\Large"})], 7.4, 11.9, 5.2, 5.0))
+    o.append(vtext([("遞增群峯", {"font": r"\Large"})], 7.4, 11.9, 5.2, 5.0))
     o.append(vtext([("等高中率", {"font": r"\Large"})], -1.55, 11.9, 5.2, -2.4))
 
     o.append(DRAW_LEFT)
@@ -1808,9 +1808,9 @@ def page13(g):
     o.append(DRAW_END)
 
     o.append(vtext([
-        ('今有群峰相連，其高沿界漸增。以正方嵐峯積二百二十五為本，更落一積及併筭各幾何。', {"tag": "問"}),
+        ('今有群峯相連，其高沿界漸增。以正方嵐峯積二百二十五為本，更落一積及併筭各幾何。', {"tag": "問"}),
         ('更落一積三百七十一。併筭九萬二千五百七十二步三分二厘三毫。', {"tag": "答曰"}),
-        ('置五，自乗得二十五，三因得七十五；六乗五得三十；加一得一百六。以三角垜積三十五乗之，十除，得正方嵐峰更落一積。均諸山等高之界為中率，以同心圓求其積，乗三百七十一與二百二十五，得併筭。', {"tag": "術曰"}),
+        ('置五，自乗得二十五，三因得七十五；六乗五得三十；加一得一百六。以三角垜積三十五乗之，十除，得正方嵐峯更落一積。均諸山等高之界為中率，以同心圓求其積，乗三百七十一與二百二十五，得併筭。', {"tag": "術曰"}),
     ], 7.4, 4.2, -11.9, 0.0, rules=(4.75, -12.32)))
     o.append(vtext([
         ('〔各山先以正方嵐峯積二百二十五為本，三角垜積相併得七十。較本數七十多三百一，乃遞增所增，以次分補各山。〕', {"tag": "註"}),
@@ -1961,7 +1961,7 @@ def page18(g):
     o.append(vtext([
         ('今有火體山，等高之界一曲甚急。以本圓為中，界外黑，界內青。不更求全圓，惟求青黑之積，各幾何。', {"tag": "問"}),
         (f"黑積{cn_measure(g['positive'])}，青積{cn_measure(g['negative'])}，相減得{cn_measure(cn_round(g['positive']) - cn_round(g['negative']))}。", {"tag": "答曰"}),
-        ('逐扇以中半徑求積，與本圓扇相減。黑為正，青為負，相併得過不足。界之曲急處加密，緩處從疏。', {"tag": "術曰"}),
+        ('逐扇以中半徑求積，與本圓扇相減。黑為正，青為負，相併得過不足。界之曲急處加密，緩處從疎。', {"tag": "術曰"}),
     ], 7.4, 4.2, -11.9, 0.0, rules=(4.75, -12.32)))
     o.append(vtext([
         (f"〔均十二扇，較差{cn_measure(g['uniform_error'])}。疎密十二扇，較差{cn_measure(g['adaptive_error'])}。扇數相同，而差約為均分{cn_int(round(g['uniform_error'] / g['adaptive_error']))}分之一。〕", {"tag": "註"}),
@@ -2197,12 +2197,12 @@ FRONT_MATTER = [
         ("每層以其半徑所立之圓，為損益之本。", {"tag": "本圓"}),
         ("本圓積與實界積相比，以正本層之數。", {"tag": "比例損益"}),
         ("均諸山等高之界為中率，以同心圓求積。山形隨高而變，則逐山別筭較差。", {"tag": "中率"}),
-        ("三角垜積者，層數與加一加二相連乗，六除。別置三乗層冪，加六乗層數，又加一，以三角垜積乗之，十除。", {"tag": "正方嵐峰更落一積"}),
+        ("三角垜積者，層數與加一加二相連乗，六除。別置三乗層冪，加六乗層數，又加一，以三角垜積乗之，十除。", {"tag": "正方嵐峯更落一積"}),
     ], [
         ("以層數除高為厚，逐點量半徑，求圓截積，各乗其厚而併之。", {"tag": "析層"}),
         ("扇積已密，專析層以求其差，是為縱差。", {"tag": "縱差"}),
         ("層積已密，專析扇以求其差，是為橫差。二差正負或相掩，當各置而較之。", {"tag": "橫差"}),
-        ("界之曲急處加密，緩處從疏。惟求青黑之積，不更求全圓。", {"tag": "疎密析分"}),
+        ("界之曲急處加密，緩處從疎。惟求青黑之積，不更求全圓。", {"tag": "疎密析分"}),
         ("內方不足，外方有過。以句股復析其弧，密率常在內外之間。", {"tag": "內外容方"}),
     ]),
 ]
@@ -2226,7 +2226,7 @@ CONTENTS = [
     ("火體山等高截積", "十"),
     ("正負繩圍容井", "十一"),
     ("火體山火口正負", "十二"),
-    ("火體山正方嵐峰更落一積", "十三"),
+    ("火體山正方嵐峯更落一積", "十三"),
     ("立表引繩弧田過不足", "十四"),
     ("土體山圓亭析層", "十五"),
     ("立表引繩繩圍弧田", "十六"),
