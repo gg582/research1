@@ -223,26 +223,37 @@ async function main() {
 
   // ---------------- camera ----------------
   const cam = { yaw: 0, pitch: 1.02, zoom: 1, tx: 0, tz: 0.6, eye: [0, 0, 0], target: [0, 0, 0], fov: 30 * Math.PI / 180 };
-  const camDefault = { yaw: 0, pitch: 1.02, zoom: 1 };
+  const camDefault = { yaw: 0, pitch: 1.02, zoom: 1, px: 0, pz: 0 };
+  cam.px = 0; cam.pz = 0;
+  let gestureActive = false;      // direct manipulation: no easing while fingers are down
+  const ZMIN = 0.22, ZMAX = 1.8;
+  const clampGoal = () => {
+    camGoal.zoom = Math.max(ZMIN, Math.min(ZMAX, camGoal.zoom));
+    camGoal.pitch = Math.max(0.45, Math.min(1.5, camGoal.pitch));
+    camGoal.yaw = Math.max(-1.2, Math.min(1.2, camGoal.yaw));
+    camGoal.px = Math.max(-book.W * 1.3, Math.min(book.W * 1.3, camGoal.px));
+    camGoal.pz = Math.max(-book.H * 0.75, Math.min(book.H * 0.75, camGoal.pz));
+    dirty = true;
+  };
   let camGoal = { ...camDefault };
   function updateCamera(dt) {
     const t = now();
     const p0 = book.progressBase(0, t), pl = book.progressBase(NL - 1, t);
     const tx = -book.W / 2 * (1 - p0) + book.W / 2 * pl;
     const k = 1 - Math.exp(-dt * 4.0);
-    const before = cam.tx + cam.yaw + cam.pitch + cam.zoom;
+    const before = cam.tx + cam.yaw + cam.pitch + cam.zoom + cam.px + cam.pz;
     cam.tx += (tx - cam.tx) * k;
-    cam.yaw += (camGoal.yaw - cam.yaw) * Math.min(1, k * 2);
-    cam.pitch += (camGoal.pitch - cam.pitch) * Math.min(1, k * 2);
-    cam.zoom += (camGoal.zoom - cam.zoom) * Math.min(1, k * 2);
+    const kk = gestureActive ? 1 : Math.min(1, k * 2.5);
+    for (const key of ['yaw', 'pitch', 'zoom', 'px', 'pz']) cam[key] += (camGoal[key] - cam[key]) * kk;
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const open = Math.min(p0, 1 - pl);
     const halfW = 9.5 + 8.5 * open, halfH = 13.2;
     const tv = Math.tan(cam.fov / 2);
     const dist = Math.max(halfW / (tv * aspect), halfH / tv) * cam.zoom;
-    cam.target = [cam.tx, 0.4, cam.tz];
-    cam.eye = [cam.tx + dist * Math.sin(cam.yaw) * Math.cos(cam.pitch), dist * Math.sin(cam.pitch), cam.tz + dist * Math.cos(cam.yaw) * Math.cos(cam.pitch)];
-    return Math.abs(before - (cam.tx + cam.yaw + cam.pitch + cam.zoom)) > 1e-5;
+    cam.dist = dist;
+    cam.target = [cam.tx + cam.px, 0.4, cam.tz + cam.pz];
+    cam.eye = [cam.target[0] + dist * Math.sin(cam.yaw) * Math.cos(cam.pitch), dist * Math.sin(cam.pitch), cam.target[2] + dist * Math.cos(cam.yaw) * Math.cos(cam.pitch)];
+    return Math.abs(before - (cam.tx + cam.yaw + cam.pitch + cam.zoom + cam.px + cam.pz)) > 1e-5;
   }
 
   // ---------------- frame loop ----------------
@@ -345,50 +356,165 @@ async function main() {
     else if (k === 't' || k === 'T') toggle('#toc');
     else if (k === 'f' || k === 'F') fullscreen();
     else if (k === 'r' || k === 'R' || k === '0') resetView();
-    else if (k === '+' || k === '=') { camGoal.zoom = Math.max(0.35, camGoal.zoom / 1.15); }
-    else if (k === '-' || k === '_') { camGoal.zoom = Math.min(1.8, camGoal.zoom * 1.15); }
-    else if (k === 'ArrowUp') { camGoal.pitch = Math.min(1.5, camGoal.pitch + 0.08); e.preventDefault(); }
-    else if (k === 'ArrowDown') { camGoal.pitch = Math.max(0.45, camGoal.pitch - 0.08); e.preventDefault(); }
+    else if (k === '+' || k === '=') { camGoal.zoom /= 1.15; clampGoal(); }
+    else if (k === '-' || k === '_') { camGoal.zoom *= 1.15; clampGoal(); }
+    else if (k === 'ArrowUp') { camGoal.pitch += 0.08; clampGoal(); e.preventDefault(); }
+    else if (k === 'ArrowDown') { camGoal.pitch -= 0.08; clampGoal(); e.preventDefault(); }
+    else if (k === 'q' || k === 'Q') { camGoal.yaw += 0.08; clampGoal(); }
+    else if (k === 'e' || k === 'E') { camGoal.yaw -= 0.08; clampGoal(); }
     else if (k === 'm' || k === 'M') setSound(!sound.on);
     else if (k === '?' || k === 'h' || k === 'H') toggle('#help');
     else if (k === 'Escape') { toggle('#help', false); toggle('#toc', false); }
   });
 
-  // pointer: click left/right of the gutter, swipe to turn, right-drag / shift-drag to orbit, wheel to zoom
-  let drag = null;
+  // ---------------- pointer & touch ----------------
+  //  mouse  : click left/right of the spine = next/prev · drag sideways = turn · wheel = zoom
+  //           right-drag / shift-drag = orbit · middle-drag / ctrl-drag = pan · double-click = zoom here / back
+  //  touch  : tap = turn · swipe = turn (or pan while zoomed in) · pinch = zoom about the fingers
+  //           two-finger drag = pan · twist = rotate · three-finger up/down = tilt · double-tap = zoom here / back
+  const canvasRect = () => canvas.getBoundingClientRect();
+  // world point on the reading plane (y ≈ 0.4) under a screen point
+  function pick(clientX, clientY) {
+    const r = canvasRect();
+    const nx = ((clientX - r.left) / r.width) * 2 - 1, ny = 1 - ((clientY - r.top) / r.height) * 2;
+    const e = cam.eye, t = cam.target;
+    let f = [t[0] - e[0], t[1] - e[1], t[2] - e[2]]; const fl = Math.hypot(...f); f = f.map((c) => c / fl);
+    let rt = [-f[2], 0, f[0]];          // cross(f, worldUp) const rl = Math.hypot(...rt) || 1; rt = rt.map((c) => c / rl);
+    const up = [rt[1] * f[2] - rt[2] * f[1], rt[2] * f[0] - rt[0] * f[2], rt[0] * f[1] - rt[1] * f[0]];
+    const tv = Math.tan(cam.fov / 2), asp = r.width / Math.max(1, r.height);
+    const d = [0, 1, 2].map((i) => f[i] + rt[i] * nx * tv * asp + up[i] * ny * tv);
+    if (d[1] > -1e-4) return null;
+    const s = (0.4 - e[1]) / d[1];
+    return [e[0] + d[0] * s, 0.4, e[2] + d[2] * s];
+  }
+  // pan the goal so that the world point `w` ends up at screen point (cx, cy) — keeps content under the fingers
+  function anchor(w, cx, cy) {
+    if (!w) return;
+    updateCameraFromGoal();
+    const now2 = pick(cx, cy);
+    if (!now2) return;
+    camGoal.px += w[0] - now2[0]; camGoal.pz += w[2] - now2[2];
+    clampGoal(); updateCameraFromGoal();
+  }
+  // apply the goal immediately (used while fingers are down so picks stay consistent)
+  function updateCameraFromGoal() {
+    for (const key of ['yaw', 'pitch', 'zoom', 'px', 'pz']) cam[key] = camGoal[key];
+    const saved = gestureActive; gestureActive = true; updateCamera(0); gestureActive = saved;
+  }
+  function zoomAt(factor, cx, cy) {
+    const w = pick(cx, cy);
+    camGoal.zoom *= factor; clampGoal();
+    anchor(w, cx, cy);
+  }
+  function toggleZoomAt(cx, cy) {
+    if (camGoal.zoom < 0.75) { resetView(); return; }
+    const w = pick(cx, cy);
+    camGoal.zoom = 0.42; clampGoal();
+    if (w) {   // bring the tapped point to the centre
+      camGoal.px += w[0] - cam.target[0]; camGoal.pz += w[2] - cam.target[2]; clampGoal();
+    }
+  }
+  const zoomedIn = () => camGoal.zoom < 0.8;
+  function tapTurn(clientX) {
+    const r = canvasRect();
+    const g = renderer.project([book.gutterX, 0.5, 0]);
+    const gx = target === 0 || target === NL || !g ? r.width / 2 : g[0];
+    (clientX - r.left < gx ? next : prev)();
+  }
+
+  const pts = new Map();          // pointerId → {x, y}
+  let gest = null;                // current gesture state
+  let lastTap = { t: 0, x: 0, y: 0 }, tapTimer = null;
+  const centroid = () => { let x = 0, y = 0; for (const p of pts.values()) { x += p.x; y += p.y; } return [x / pts.size, y / pts.size]; };
+  const pair = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(b.x - a.x, b.y - a.y), ang: Math.atan2(b.y - a.y, b.x - a.x) }; };
+
+  function beginGesture(e) {
+    const [cx, cy] = centroid();
+    gest = {
+      n: pts.size, cx, cy, sx: cx, sy: cy, t0: performance.now(), moved: false, multi: (gest?.multi || false) || pts.size > 1,
+      mode: pts.size >= 3 ? 'tilt' : pts.size === 2 ? 'pinch' : (e && (e.button === 2 || e.shiftKey)) ? 'orbit'
+        : (e && (e.button === 1 || e.ctrlKey)) ? 'pan' : 'one',
+      yaw: camGoal.yaw, pitch: camGoal.pitch,
+      world: pick(cx, cy),
+      ...(pts.size === 2 ? pair() : {}),
+      touch: e?.pointerType === 'touch',
+    };
+    gestureActive = pts.size > 1 || gest.mode !== 'one';
+  }
+
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     sound.ensure();
     canvas.setPointerCapture(e.pointerId);
-    drag = { x: e.clientX, y: e.clientY, orbit: e.button === 2 || e.shiftKey, yaw: camGoal.yaw, pitch: camGoal.pitch, moved: false };
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const wasMulti = gest?.multi;
+    beginGesture(e);
+    if (wasMulti) gest.multi = true;
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (Math.hypot(dx, dy) > 6) drag.moved = true;
-    if (drag.orbit) {
-      camGoal.yaw = Math.max(-0.9, Math.min(0.9, drag.yaw - dx * 0.005));
-      camGoal.pitch = Math.max(0.45, Math.min(1.5, drag.pitch + dy * 0.005));
+    if (!pts.has(e.pointerId) || !gest) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const [cx, cy] = centroid();
+    if (Math.hypot(cx - gest.sx, cy - gest.sy) > 8) gest.moved = true;
+    if (gest.mode === 'pinch' && pts.size === 2) {
+      const p = pair();
+      if (Math.abs(p.d - gest.d) > 4) gest.moved = true;
+      camGoal.zoom *= gest.d / Math.max(10, p.d);
+      let da = p.ang - gest.ang; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
+      camGoal.yaw += da;
+      gest.d = p.d; gest.ang = p.ang;
+      clampGoal();
+      anchor(gest.world, cx, cy);          // two-finger drag pans, pinch zooms about the fingers
+    } else if (gest.mode === 'tilt') {
+      camGoal.pitch += (cy - gest.cy) * 0.006; clampGoal();
+    } else if (gest.mode === 'orbit') {
+      camGoal.yaw = gest.yaw - (cx - gest.sx) * 0.005;
+      camGoal.pitch = gest.pitch + (cy - gest.sy) * 0.005; clampGoal();
+    } else if (gest.mode === 'pan' || (gest.mode === 'one' && zoomedIn() && gest.moved)) {
+      gestureActive = true;
+      anchor(gest.world, cx, cy);
     }
+    gest.cx = cx; gest.cy = cy;
   });
-  canvas.addEventListener('pointerup', (e) => {
-    if (!drag) return;
-    const dx = e.clientX - drag.x;
-    if (!drag.orbit) {
-      if (drag.moved && Math.abs(dx) > 40) (dx > 0 ? next : prev)();
-      else if (!drag.moved) {
-        const g = renderer.project([book.gutterX, 0.5, 0]);
-        const gx = target === 0 || target === NL ? canvas.clientWidth / 2 : g ? g[0] : canvas.clientWidth / 2;
-        (e.clientX < gx ? next : prev)();
+  const endPointer = (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (!gest) return;
+    if (pts.size > 0) { const multi = gest.multi; beginGesture(null); gest.multi = multi; return; }
+    const g = gest; gest = null; gestureActive = false;
+    if (e.type === 'pointercancel' || g.multi) return;
+    const dx = e.clientX - g.sx, dy = e.clientY - g.sy, dt = performance.now() - g.t0;
+    if (g.mode === 'one') {
+      if (g.moved) {
+        // a quick horizontal flick turns the leaf; when zoomed in a slow drag only pans
+        const flick = Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3 && (!zoomedIn() || (dt < 300 && Math.abs(dx) > 80));
+        if (flick) (dx > 0 ? next : prev)();
+      } else if (dt < 450) {
+        const t = performance.now();
+        if (t - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
+          clearTimeout(tapTimer); tapTimer = null; lastTap.t = 0;
+          toggleZoomAt(e.clientX, e.clientY);
+        } else {
+          lastTap = { t, x: e.clientX, y: e.clientY };
+          const x = e.clientX;
+          tapTimer = setTimeout(() => { tapTimer = null; tapTurn(x); }, 260);
+        }
       }
     }
-    drag = null;
-  });
-  canvas.addEventListener('dblclick', resetView);
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    camGoal.zoom = Math.max(0.35, Math.min(1.8, camGoal.zoom * Math.exp(e.deltaY * 0.0012)));
+    if (e.ctrlKey) zoomAt(Math.exp(e.deltaY * 0.01), e.clientX, e.clientY);          // trackpad pinch
+    else if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && e.deltaMode === 0) {          // trackpad two-finger pan
+      const w = pick(e.clientX, e.clientY);
+      anchor(w, e.clientX - e.deltaX, e.clientY - e.deltaY);
+    } else zoomAt(Math.exp(e.deltaY * 0.0012), e.clientX, e.clientY);
   }, { passive: false });
+  // Safari: stop the page itself from zooming
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+
   window.addEventListener('resize', () => { dirty = true; });
   window.addEventListener('hashchange', () => { const h = fromHash(); if (h !== null && h !== target) go(h); });
 
@@ -433,7 +559,12 @@ async function main() {
     if (params.has('hi')) for (const i of [first, first - 1]) if (i >= 1 && i <= numPages) { const cv = await rasterPage(pdf, i, hiW); tex[i].hi = tf.fromSource(cv, cv.width, cv.height); assign(i); }
     await new Promise((r) => setTimeout(r, 400));
   }
-  window.__book = { go, next, prev, book, capture: () => { dirty = true; return renderer.capture(); } };
+  if (matchMedia('(pointer: coarse)').matches && !localStorage.getItem('dxts-hint')) {
+    const h = $('#hint'); h.classList.remove('hidden');
+    const close = () => { h.classList.add('hidden'); localStorage.setItem('dxts-hint', '1'); };
+    canvas.addEventListener('pointerdown', close, { once: true }); setTimeout(close, 8000);
+  }
+  window.__book = { go, next, prev, book, camState: () => ({ ...camGoal, target, }), capture: () => { dirty = true; return renderer.capture(); } };
   if (STILL) document.title = 'READY';
 }
 
