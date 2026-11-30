@@ -1,11 +1,10 @@
 import { Book } from './book.js';
 import { Renderer } from './renderer.js';
 import { TexFactory, openPdf, rasterPage } from './textures.js';
+import { LANGS, STRINGS, detectLang, fmt } from './i18n.js';
 
-const PDF_URL = 'quadrature_plates.pdf';
-const TITLE = '堆象圖說';
 // 版心 titles, PDF page → label
-const TOC = [
+const TOC_ORIG = [
   [1, '題', '扉頁'], [2, '目錄', '目錄'], [3, '序', '序'],
   [4, '緫一', '緫設名數率法'], [5, '緫二', '緫設田積弧積'], [6, '緫三', '緫設堆垜體積'], [7, '緫四', '緫設等高諸術'],
   [8, '一', '田分'], [9, '二', '積角三'], [10, '三', '立表引繩置凹凸立衡'], [11, '四', '高足杯積'],
@@ -15,6 +14,22 @@ const TOC = [
   [23, '十六', '立表引繩繩圍弧田'], [24, '十七', '商功方錐析層'], [25, '十八', '火體山過不足析分'],
   [26, '十九', '火體山層扇較差'], [27, '二十', '積角旋花南草驗密'],
 ];
+// generated from TOC_ORIG with tools/make_hans.py's to_hans()
+const TOC_HANS = [
+  [1, '题', '扉页'], [2, '目录', '目录'], [3, '序', '序'],
+  [4, '总一', '总设名数率法'], [5, '总二', '总设田积弧积'], [6, '总三', '总设堆垛体积'], [7, '总四', '总设等高诸术'],
+  [8, '一', '田分'], [9, '二', '积角三'], [10, '三', '立表引绳置凹凸立衡'], [11, '四', '高足杯积'],
+  [12, '五', '堆垛梯垛'], [13, '六', '积角八方十二方层积'], [14, '七', '立表引绳绳围容井'], [15, '八', '商功方锥层积'],
+  [16, '九', '火体山圆锥层积'], [17, '十', '火体山等高截积'], [18, '十一', '正负绳围容井'], [19, '十二', '火体山火口正负'],
+  [20, '十三', '火体山正方岚峰更落一积'], [21, '十四', '立表引绳弧田过不足'], [22, '十五', '土体山圆亭析层'],
+  [23, '十六', '立表引绳绳围弧田'], [24, '十七', '商功方锥析层'], [25, '十八', '火体山过不足析分'],
+  [26, '十九', '火体山层扇较差'], [27, '二十', '积角旋花南草验密'],
+];
+// the book itself: original text, or the simplified-character edition built from it
+const EDITIONS = {
+  orig: { pdf: 'quadrature_plates.pdf', title: '堆象圖說', toc: TOC_ORIG, font: 'Noto Serif TC' },
+  hans: { pdf: 'quadrature_plates_hans.pdf', title: '堆象图说', toc: TOC_HANS, font: 'Noto Serif SC' },
+};
 
 const $ = (s) => document.querySelector(s);
 const now = () => performance.now() / 1000;
@@ -23,8 +38,44 @@ const STILL = params.has('still');
 const dlog = STILL ? console.log.bind(console) : () => {};
 window.__dbg = +(params.get('dbg') || 0);          // for screenshots: no animation clock drift
 
-function setLoading(msg, frac) {
-  $('#loading-msg').textContent = msg;
+// ---------------- language & edition ----------------
+let lang = detectLang();
+let T = STRINGS[lang];
+let edition = (() => {
+  const q = params.get('ed'), saved = localStorage.getItem('dxts-ed');
+  return EDITIONS[q] ? q : EDITIONS[saved] ? saved : 'orig';
+})();
+const langHooks = [];                 // things main() re-renders when the language changes
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = T[el.dataset.i18n];
+  for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = T[el.dataset.i18nTitle];
+  for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', T[el.dataset.i18nAria]);
+  const dl = $('#help-rows'); dl.textContent = '';
+  for (const [k, v] of T.help_rows) {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = k; dd.textContent = v; dl.append(dt, dd);
+  }
+  const hint = $('#hint'); hint.textContent = '';
+  const b = document.createElement('b'); b.textContent = T.hint_title; hint.append(b);
+  for (const line of T.hint) { const sp = document.createElement('span'); sp.textContent = line; hint.append(sp); }
+  const sel = $('#lang');
+  if (!sel.options.length) for (const [code, name] of LANGS) sel.add(new Option(name, code));
+  sel.value = lang;
+  if (loadingKey) $('#loading-msg').textContent = T[loadingKey];
+  for (const f of langHooks) f();
+}
+function setLang(l) {
+  if (!STRINGS[l]) return;
+  lang = l; T = STRINGS[l]; localStorage.setItem('dxts-lang', l);
+  applyLang();
+}
+
+let loadingKey = null;
+function setLoading(key, frac) {
+  loadingKey = key;
+  $('#loading-msg').textContent = T[key];
   if (frac !== undefined) $('#loading-bar').style.transform = `scaleX(${frac})`;
 }
 
@@ -33,11 +84,7 @@ function fail(kind, err) {
   $('#loading').classList.add('hidden');
   const box = $('#fallback');
   box.classList.remove('hidden');
-  if (kind === 'gpu') {
-    $('#fallback-msg').textContent = '이 브라우저에서는 WebGPU를 사용할 수 없습니다. 최신 Chrome·Edge·Safari(17.4+) 또는 WebGPU를 켠 Firefox에서 열어 주세요.';
-  } else {
-    $('#fallback-msg').textContent = 'PDF를 불러오지 못했습니다: ' + (err?.message || err);
-  }
+  $('#fallback-msg').textContent = kind === 'gpu' ? T.fb_gpu : T.fb_pdf + (err?.message || err);
 }
 
 // ---------------- paper rustle (synthesised) ----------------
@@ -73,6 +120,8 @@ class Rustle {
 
 // ---------------- app ----------------
 async function main() {
+  applyLang();
+  $('#lang').addEventListener('change', (e) => setLang(e.target.value));
   const canvas = $('#stage');
   let renderer;
   try { renderer = await Renderer.create(canvas); } catch (e) { fail('gpu', e); return; }
@@ -80,9 +129,11 @@ async function main() {
   renderer.offscreen = STILL;
   const tf = new TexFactory(device);
 
-  setLoading('한지를 뜨는 중…', 0.05);
+  setLoading('ld_paper', 0.05);
   dlog('t gpu', now().toFixed(1));
-  const pdfP = openPdf(PDF_URL);
+  const docs = {};                                  // pdf.js documents per edition (opened lazily)
+  const openEdition = (ed) => (docs[ed] ||= openPdf(EDITIONS[ed].pdf).catch((e) => { delete docs[ed]; throw e; }));
+  const pdfP = openEdition(edition);
   await new Promise((r) => setTimeout(r, 0));
   renderer.setHanji(tf.hanji(1024));
 
@@ -94,11 +145,15 @@ async function main() {
 
   if (STILL) { await device.queue.onSubmittedWorkDone(); dlog('gpu idle', now().toFixed(1)); }
   dlog('t pdf', now().toFixed(1));
-  setLoading('표지를 꾸미는 중…', 0.12);
-  try { await document.fonts.load(`600 80px "Noto Serif TC"`, TITLE); } catch { /* fallback font */ }
+  setLoading('ld_cover', 0.12);
+  const makeCover = async (ed) => {
+    const E = EDITIONS[ed];
+    try { await document.fonts.load(`600 80px "${E.font}"`, E.title); } catch { /* fallback font */ }
+    return tf.coverArt({ title: E.title, font: E.font, holes: book.holes, W: book.W, H: book.H, ud: book.ud, withTitle: true });
+  };
   dlog('t fonts', now().toFixed(1));
-  const coverFront = await tf.coverArt({ title: TITLE, holes: book.holes, W: book.W, H: book.H, ud: book.ud, withTitle: true });
-  const coverBack = await tf.coverArt({ title: TITLE, holes: book.holes, W: book.W, H: book.H, ud: book.ud, withTitle: false });
+  let coverFront = await makeCover(edition);
+  const coverBack = await tf.coverArt({ title: '', holes: book.holes, W: book.W, H: book.H, ud: book.ud, withTitle: false });
   const white = tf.solid([255, 255, 255, 255]);
 
   // ---- GPU buffers ----
@@ -179,46 +234,90 @@ async function main() {
   // ---------------- texture streaming ----------------
   const lowW = 900;
   const hiW = Math.min(renderer.maxTex, 2800);
-  const tex = new Array(NL).fill(null).map(() => ({ low: null, hi: null }));
-  let loadedLow = 0;
+  // per sheet: low/high resolution textures, each tagged with the edition generation it was cut from.
+  // After an edition switch the old textures stay on screen until the new ones are ready.
+  const tex = new Array(NL).fill(null).map(() => ({ low: null, hi: null, lowGen: -1, hiGen: -1 }));
+  let gen = 0;
+  const hasLow = (i) => tex[i].low && tex[i].lowGen === gen;
+  const hasHi = (i) => tex[i].hi && tex[i].hiGen === gen;
+  const loadedLowCount = () => { let n = 0; for (let i = 1; i <= numPages; i++) if (hasLow(i)) n++; return n; };
   const assign = (i) => {
     const t = tex[i];
-    renderer.setTextures(leaves[i], { page: t.hi || t.low || white, ready: t.hi || t.low ? 1 : 0 });
+    const page = t.hi && t.hiGen === t.lowGen ? t.hi : t.low || t.hi;
+    renderer.setTextures(leaves[i], { page: page || white, ready: page ? 1 : 0 });
     dirty = true;
   };
+  const drop = (old) => { if (old && old !== white) setTimeout(() => old.destroy(), 500); };
+  function store(i, q, t, g) {
+    const e = tex[i];
+    if (q === 'low') {
+      drop(e.low); e.low = t; e.lowGen = g;
+      if (e.hi && e.hiGen !== g) { drop(e.hi); e.hi = null; e.hiGen = -1; }
+    } else { drop(e.hi); e.hi = t; e.hiGen = g; }
+    assign(i);
+  }
+  async function cut(i, q) {
+    const g = gen, doc = pdf;
+    const cv = await rasterPage(doc, i, q === 'hi' ? hiW : lowW);
+    const t = tf.fromSource(cv, cv.width, cv.height);
+    if (g !== gen) { t.destroy(); return false; }
+    store(i, q, t, g);
+    return true;
+  }
   async function streamLoop() {
     for (;;) {
       if (book.isAnimating()) { await new Promise((r) => setTimeout(r, 120)); continue; }
       const c = target;
-      // high resolution for the visible spread and its neighbours
+      const ok = (i) => i >= 1 && i <= numPages;
       let job = null;
-      for (const i of [c, c - 1, c + 1, c - 2, c + 2]) {
-        if (i >= 1 && i <= numPages && !tex[i].hi) { job = [i, 'hi']; break; }
-      }
+      // the visible spread first (quickly at low resolution), then sharp, then the neighbours, then the rest
+      for (const i of [c, c - 1]) if (!job && ok(i) && !hasLow(i)) job = [i, 'low'];
+      for (const i of [c, c - 1, c + 1, c - 2, c + 2]) if (!job && ok(i) && !hasHi(i)) job = [i, 'hi'];
       if (!job) {
         let best = Infinity;
-        for (let i = 1; i <= numPages; i++) if (!tex[i].low && Math.abs(i - c) < best) { best = Math.abs(i - c); job = [i, 'low']; }
+        for (let i = 1; i <= numPages; i++) if (!hasLow(i) && Math.abs(i - c) < best) { best = Math.abs(i - c); job = [i, 'low']; }
       }
       if (!job) { await new Promise((r) => setTimeout(r, 250)); continue; }
       const [i, q] = job;
       try {
-        const cv = await rasterPage(pdf, i, q === 'hi' ? hiW : lowW);
-        const t = tf.fromSource(cv, cv.width, cv.height);
-        tex[i][q] = t;
-        if (q === 'low') { loadedLow++; setProgress(); }
-        assign(i);
+        if (await cut(i, q) && q === 'low') setProgress();
         // evict far high-res sheets
         for (let k = 1; k <= numPages; k++) if (tex[k].hi && Math.abs(k - target) > 3) {
-          const old = tex[k].hi; tex[k].hi = null; assign(k); setTimeout(() => old.destroy(), 500);
+          drop(tex[k].hi); tex[k].hi = null; tex[k].hiGen = -1; assign(k);
         }
-      } catch (e) { console.warn('page', i, e); tex[i][q] = tex[i][q] || white; }
+      } catch (e) {
+        console.warn('page', i, e);
+        if (q === 'low') { tex[i].lowGen = gen; } else { tex[i].hiGen = gen; }   // do not retry forever
+      }
       await new Promise((r) => setTimeout(r, 0));
     }
   }
   function setProgress() {
-    const el = $('#stream');
-    if (loadedLow >= numPages) { el.classList.add('done'); el.textContent = ''; }
-    else el.textContent = `판각 ${loadedLow}/${numPages}`;
+    const el = $('#stream'), n = loadedLowCount();
+    el.textContent = n >= numPages ? '' : (switching ? T.ld_edition + ' ' : '') + fmt(T.carving, { a: n, b: numPages });
+  }
+  let switching = false;
+  async function setEdition(ed) {
+    if (!EDITIONS[ed] || ed === edition) return;
+    edition = ed; localStorage.setItem('dxts-ed', ed);
+    const myGen = ++gen;
+    switching = true;
+    editionUI(); setProgress();
+    try {
+      const doc = await openEdition(ed);
+      if (myGen !== gen) return;
+      pdf = doc;
+      for (const i of [target, target - 1]) if (i >= 1 && i <= numPages) await cut(i, 'low');
+      const art = await makeCover(ed);
+      if (myGen !== gen) { art.destroy(); return; }
+      const old = coverFront; coverFront = art;
+      renderer.setTextures(leaves[0], { art }); drop(old); dirty = true;
+    } catch (e) {
+      console.error(e);
+      $('#stream').textContent = T.fb_pdf + (e?.message || e);
+    } finally {
+      if (myGen === gen) { switching = false; setProgress(); }
+    }
   }
 
   // ---------------- camera ----------------
@@ -281,40 +380,54 @@ async function main() {
   }
 
   // ---------------- UI ----------------
+  const toc = () => EDITIONS[edition].toc;
   const label = (i, side) => {
-    if (i === 0) return side === 'front' ? '앞표지' : '앞표지 안쪽';
-    if (i === NL - 1) return side === 'front' ? '뒤표지 안쪽' : '뒤표지';
-    const toc = TOC.find((r) => r[0] === i);
-    return `${i}쪽 ${side === 'front' ? '앞면' : '뒷면'}${toc ? ` · ${toc[1]}` : ''}`;
+    if (i === 0) return side === 'front' ? T.coverF : T.coverFin;
+    if (i === NL - 1) return side === 'front' ? T.coverBin : T.coverB;
+    const r = toc().find((x) => x[0] === i);
+    return `${fmt(T.page, { n: i })} ${side === 'front' ? T.front : T.back}${r ? ` · ${r[1]}` : ''}`;
   };
   function ui() {
     const c = target;
     let txt;
-    if (c === 0) txt = '앞표지';
-    else if (c === NL) txt = '뒤표지';
-    else txt = `오른쪽 ${label(c - 1, 'back')}  ·  왼쪽 ${label(c, 'front')}`;
+    if (c === 0) txt = T.coverF;
+    else if (c === NL) txt = T.coverB;
+    else txt = `${T.right} ${label(c - 1, 'back')}  ·  ${T.left} ${label(c, 'front')}`;
     $('#status').textContent = txt;
     const page = Math.max(1, Math.min(numPages, c));
     if (document.activeElement !== $('#page-in')) $('#page-in').value = c === 0 ? '' : c === NL ? '' : page;
-    $('#page-in').placeholder = c === 0 ? '표지' : c === NL ? '끝' : '';
+    $('#page-in').placeholder = c === 0 ? T.phCover : c === NL ? T.phEnd : '';
     $('#slider').value = c;
     $('#btn-next').disabled = c >= NL; $('#btn-prev').disabled = c <= 0;
     const h = c === 0 ? '#cover' : c === NL ? '#back' : `#p=${c}`;
     if (location.hash !== h) history.replaceState(null, '', h);
-    document.querySelectorAll('#toc li').forEach((li) => li.classList.toggle('cur', +li.dataset.p === c || +li.dataset.p === c - 1 && c > 0 && c < NL && !TOC.some((r) => r[0] === c)));
+    document.querySelectorAll('#toc li').forEach((li) => li.classList.toggle('cur', +li.dataset.p === c || +li.dataset.p === c - 1 && c > 0 && c < NL && !toc().some((r) => r[0] === c)));
   }
 
-  $('#total').textContent = numPages;
   $('#slider').max = NL;
-  const tocList = $('#toc ol');
-  for (const [p, n, name] of TOC.filter((r) => r[0] <= numPages)) {
-    const li = document.createElement('li');
-    li.dataset.p = p;
-    li.innerHTML = `<span class="tn"></span><span class="tt"></span><span class="tp"></span>`;
-    li.querySelector('.tn').textContent = n; li.querySelector('.tt').textContent = name; li.querySelector('.tp').textContent = p;
-    li.addEventListener('click', () => { go(p); toggle('#toc', false); });
-    tocList.appendChild(li);
+  function editionUI() {
+    const E = EDITIONS[edition];
+    document.body.classList.toggle('ed-hans', edition === 'hans');
+    $('#book-name').textContent = E.title; $('#ld-title').textContent = E.title;
+    document.title = STILL && document.title === 'READY' ? 'READY' : E.title;
+    $('#dl').href = E.pdf;
+    document.querySelectorAll('#edition button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.ed === edition); b.setAttribute('aria-pressed', b.dataset.ed === edition);
+    });
+    const tocList = $('#toc ol'); tocList.textContent = '';
+    for (const [p, n, name] of E.toc.filter((r) => r[0] <= numPages)) {
+      const li = document.createElement('li');
+      li.dataset.p = p; li.className = 'bk';
+      li.innerHTML = `<span class="tn"></span><span class="tt"></span><span class="tp"></span>`;
+      li.querySelector('.tn').textContent = n; li.querySelector('.tt').textContent = name; li.querySelector('.tp').textContent = p;
+      li.addEventListener('click', () => { go(p); toggle('#toc', false); });
+      tocList.appendChild(li);
+    }
+    ui();
   }
+  langHooks.push(() => { $('#of').textContent = fmt(T.of, { n: numPages }); ui(); setProgress(); });
+  $('#of').textContent = fmt(T.of, { n: numPages });
+  document.querySelectorAll('#edition button').forEach((b) => (b.onclick = () => setEdition(b.dataset.ed)));
 
   const toggle = (sel, force) => {
     const el = $(sel), show = force ?? el.classList.contains('hidden');
@@ -379,7 +492,8 @@ async function main() {
     const nx = ((clientX - r.left) / r.width) * 2 - 1, ny = 1 - ((clientY - r.top) / r.height) * 2;
     const e = cam.eye, t = cam.target;
     let f = [t[0] - e[0], t[1] - e[1], t[2] - e[2]]; const fl = Math.hypot(...f); f = f.map((c) => c / fl);
-    let rt = [-f[2], 0, f[0]];          // cross(f, worldUp) const rl = Math.hypot(...rt) || 1; rt = rt.map((c) => c / rl);
+    let rt = [-f[2], 0, f[0]];          // cross(f, worldUp)
+    const rl = Math.hypot(...rt) || 1; rt = rt.map((c) => c / rl);
     const up = [rt[1] * f[2] - rt[2] * f[1], rt[2] * f[0] - rt[0] * f[2], rt[0] * f[1] - rt[1] * f[0]];
     const tv = Math.tan(cam.fov / 2), asp = r.width / Math.max(1, r.height);
     const d = [0, 1, 2].map((i) => f[i] + rt[i] * nx * tv * asp + up[i] * ny * tv);
@@ -522,15 +636,11 @@ async function main() {
   const initial = fromHash();
   if (STILL) { await device.queue.onSubmittedWorkDone(); dlog('gpu idle', now().toFixed(1)); }
   dlog('t covers', now().toFixed(1));
-  setLoading('판을 앉히는 중…', 0.3);
+  setLoading('ld_plates', 0.3);
   // first textures before revealing: the sheets of the initial spread
   const first = initial ?? 0;
-  for (const i of [first, first - 1, first + 1]) {
-    if (i >= 1 && i <= numPages) {
-      const cv = await rasterPage(pdf, i, lowW);
-      tex[i].low = tf.fromSource(cv, cv.width, cv.height); loadedLow++; assign(i);
-    }
-  }
+  for (const i of [first, first - 1, first + 1]) if (i >= 1 && i <= numPages) await cut(i, 'low');
+  editionUI();
   setProgress();
   if (STILL) { await device.queue.onSubmittedWorkDone(); dlog('gpu idle', now().toFixed(1)); }
   dlog('t pages', now().toFixed(1));
@@ -556,7 +666,7 @@ async function main() {
   if (!STILL) streamLoop();
   else {
     // screenshots: load the visible sheets at high resolution, then signal
-    if (params.has('hi')) for (const i of [first, first - 1]) if (i >= 1 && i <= numPages) { const cv = await rasterPage(pdf, i, hiW); tex[i].hi = tf.fromSource(cv, cv.width, cv.height); assign(i); }
+    if (params.has('hi')) for (const i of [first, first - 1]) if (i >= 1 && i <= numPages) await cut(i, 'hi');
     await new Promise((r) => setTimeout(r, 400));
   }
   if (matchMedia('(pointer: coarse)').matches && !localStorage.getItem('dxts-hint')) {
@@ -564,7 +674,7 @@ async function main() {
     const close = () => { h.classList.add('hidden'); localStorage.setItem('dxts-hint', '1'); };
     canvas.addEventListener('pointerdown', close, { once: true }); setTimeout(close, 8000);
   }
-  window.__book = { go, next, prev, book, camState: () => ({ ...camGoal, target, }), capture: () => { dirty = true; return renderer.capture(); } };
+  window.__book = { go, next, prev, book, setEdition, setLang, camState: () => ({ ...camGoal, target, }), capture: () => { dirty = true; return renderer.capture(); } };
   if (STILL) document.title = 'READY';
 }
 

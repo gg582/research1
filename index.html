@@ -7,86 +7,72 @@
 <meta name="description" content="堆象圖說 — 線裝本으로 엮어 WebGPU로 펼쳐 읽는 도설">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600&family=Noto+Serif+TC:wght@600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600&family=Noto+Serif+TC:wght@400;600&family=Noto+Serif+SC:wght@400;600&family=Noto+Serif+JP:wght@400;600&display=swap">
 <link rel="stylesheet" href="viewer/style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='3' width='22' height='26' fill='%23a77d3c'/%3E%3Crect x='8' y='5' width='5' height='15' fill='%23efe6cf'/%3E%3Cg stroke='%239e362d' stroke-width='1.6'%3E%3Cpath d='M24 4v24'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="modulepreload" href="viewer/main.js">
 </head>
 <body>
-<canvas id="stage" aria-label="3D 線裝本 뷰어"></canvas>
+<canvas id="stage" data-i18n-aria="stage"></canvas>
 
 <header class="bar top">
-  <div class="brand"><span class="seal">堆象</span><span class="name">堆象圖說</span></div>
+  <div class="brand"><span class="seal">堆象</span><span class="name bk" id="book-name">堆象圖說</span></div>
   <div class="tools">
-    <button id="btn-toc" title="목차 (T)">目錄</button>
-    <button id="btn-view" title="시점 초기화 (R, 두 번 클릭)">시점</button>
-    <button id="btn-sound" title="넘기는 소리 (M)">소리</button>
-    <button id="btn-full" title="전체 화면 (F)">전체</button>
-    <a class="btn" href="quadrature_plates.pdf" download title="PDF 원본 내려받기">PDF</a>
-    <button id="btn-help" title="도움말 (?)">?</button>
+    <div id="edition" class="seg" role="group">
+      <button data-ed="orig" data-i18n="ed_orig" data-i18n-title="t_ed_orig"></button>
+      <button data-ed="hans" data-i18n="ed_hans" data-i18n-title="t_ed_hans"></button>
+    </div>
+    <select id="lang" data-i18n-aria="lang" data-i18n-title="lang"></select>
+    <button id="btn-toc" data-i18n="toc" data-i18n-title="t_toc"></button>
+    <button id="btn-view" class="opt" data-i18n="view" data-i18n-title="t_view"></button>
+    <button id="btn-sound" class="opt" data-i18n="sound" data-i18n-title="t_sound"></button>
+    <button id="btn-full" class="opt" data-i18n="full" data-i18n-title="t_full"></button>
+    <a id="dl" class="btn" href="quadrature_plates.pdf" download data-i18n="pdf" data-i18n-title="t_pdf"></a>
+    <button id="btn-help" data-i18n="help" data-i18n-title="t_help"></button>
   </div>
 </header>
 
 <footer class="bar bottom">
-  <button id="btn-last" class="nav" title="끝으로 (End)">⇤</button>
-  <button id="btn-next" class="nav main" title="다음 장 (←)">◀ 다음</button>
-  <input id="slider" type="range" min="0" max="29" step="1" value="0" dir="rtl" aria-label="위치">
+  <button id="btn-last" class="nav" data-i18n-title="t_last">⇤</button>
+  <button id="btn-next" class="nav main" data-i18n="next" data-i18n-title="t_next"></button>
+  <input id="slider" type="range" min="0" max="29" step="1" value="0" dir="rtl" data-i18n-aria="slider">
   <form id="goto" autocomplete="off">
-    <input id="page-in" inputmode="numeric" pattern="[0-9]*" aria-label="쪽 번호" title="쪽 번호 입력 후 Enter (G)">
-    <span class="of">/ <span id="total">–</span> 쪽</span>
-    <button type="submit">가기</button>
+    <input id="page-in" inputmode="numeric" pattern="[0-9]*" data-i18n-title="t_page" data-i18n-aria="t_page">
+    <span class="of" id="of"></span>
+    <button type="submit" data-i18n="go"></button>
   </form>
-  <button id="btn-prev" class="nav main" title="이전 장 (→)">이전 ▶</button>
-  <button id="btn-first" class="nav" title="처음으로 (Home)">⇥</button>
+  <button id="btn-prev" class="nav main" data-i18n="prev" data-i18n-title="t_prev"></button>
+  <button id="btn-first" class="nav" data-i18n-title="t_first">⇥</button>
 </footer>
 <div id="status" aria-live="polite"></div>
 <div id="stream"></div>
 
 <aside id="toc" class="panel hidden">
-  <button class="close" aria-label="닫기">×</button>
-  <h2>目錄</h2>
+  <button class="close" data-i18n-aria="close">×</button>
+  <h2 data-i18n="contents"></h2>
   <ol></ol>
 </aside>
 
 <aside id="help" class="panel hidden">
-  <button class="close" aria-label="닫기">×</button>
-  <h2>읽는 법</h2>
-  <p>오른쪽을 묶은 線裝本입니다. 한 장(張)은 PDF 한 쪽을 판심(版心)에서 접은 것이며, 앞면은 왼쪽에, 뒷면은 넘긴 뒤 오른쪽에 보입니다.</p>
-  <dl>
-    <dt>← · PageDown · Space</dt><dd>다음 장</dd>
-    <dt>→ · PageUp · Shift+Space</dt><dd>이전 장</dd>
-    <dt>Home / End</dt><dd>앞표지 / 뒤표지</dd>
-    <dt>G</dt><dd>쪽 번호로 가기</dd>
-    <dt>T</dt><dd>목차</dd>
-    <dt>휠 · + / −</dt><dd>커서 위치를 중심으로 확대 / 축소</dd>
-    <dt>오른쪽 끌기 · Shift+끌기</dt><dd>시점 돌리기 (↑↓ 기울이기, Q/E 회전)</dd>
-    <dt>가운데 끌기 · Ctrl+끌기</dt><dd>화면 옮기기</dd>
-    <dt>R · 시점 버튼</dt><dd>시점 초기화</dd>
-    <dt>클릭 · 탭</dt><dd>책등 왼쪽 = 다음, 오른쪽 = 이전</dd>
-    <dt>두 번 클릭 · 두 번 탭</dt><dd>그 자리 확대 / 원래대로</dd>
-    <dt>옆으로 밀기</dt><dd>오른쪽으로 = 다음, 왼쪽으로 = 이전 (확대 중에는 빠르게 튕기기)</dd>
-    <dt>확대 중 한 손가락 끌기</dt><dd>화면 옮기기</dd>
-    <dt>두 손가락</dt><dd>벌리기·오므리기 = 확대, 끌기 = 옮기기, 비틀기 = 회전</dd>
-    <dt>세 손가락 위아래</dt><dd>기울이기</dd>
-    <dt>F · M</dt><dd>전체 화면 · 소리</dd>
-  </dl>
+  <button class="close" data-i18n-aria="close">×</button>
+  <h2 data-i18n="help_title"></h2>
+  <p data-i18n="help_intro"></p>
+  <dl id="help-rows"></dl>
 </aside>
 
-<div id="hint" class="hidden" role="note">
-  <b>손가락으로 보기</b>
-  <span>탭·밀기 = 넘기기</span><span>두 번 탭 = 확대</span><span>두 손가락 = 확대·이동·회전</span><span>세 손가락 위아래 = 기울이기</span>
-</div>
+<div id="hint" class="hidden" role="note"></div>
+
 <div id="loading">
-  <div class="ld-title">堆象圖說</div>
+  <div class="ld-title bk" id="ld-title">堆象圖說</div>
   <div class="ld-bar"><div id="loading-bar"></div></div>
-  <div id="loading-msg">불러오는 중…</div>
+  <div id="loading-msg"></div>
 </div>
 <div id="fallback" class="hidden">
   <div class="ld-title">堆象圖說</div>
   <p id="fallback-msg"></p>
-  <p><a href="quadrature_plates.pdf">PDF로 바로 보기</a></p>
+  <p><a href="quadrature_plates.pdf" data-i18n="fb_link"></a></p>
 </div>
-<noscript><p style="color:#eee;padding:2em">JavaScript와 WebGPU가 필요합니다. <a href="quadrature_plates.pdf">PDF로 보기</a></p></noscript>
+<noscript><p style="color:#eee;padding:2em">JavaScript + WebGPU · <a href="quadrature_plates.pdf">PDF</a></p></noscript>
 <script type="module" src="viewer/main.js"></script>
 </body>
 </html>

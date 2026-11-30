@@ -7,6 +7,13 @@
   --line: rgba(239, 230, 207, 0.14);
   font-family: "Noto Serif KR", "Noto Serif CJK KR", serif;
 }
+:root:lang(zh-Hans) { font-family: "Noto Serif SC", "Noto Serif CJK SC", serif; }
+:root:lang(zh-Hant) { font-family: "Noto Serif TC", "Noto Serif CJK TC", serif; }
+:root:lang(ja) { font-family: "Noto Serif JP", "Noto Serif CJK JP", serif; }
+:root:lang(en) { font-family: "Noto Serif", "Noto Serif KR", Georgia, serif; }
+/* book text (titles, contents) follows the edition, not the interface language */
+.bk { font-family: "Noto Serif TC", "Noto Serif CJK TC", serif; }
+body.ed-hans .bk { font-family: "Noto Serif SC", "Noto Serif CJK SC", serif; }
 * { box-sizing: border-box; }
 html, body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; margin: 0; height: 100%; background: #050302; color: var(--paper); overflow: hidden; }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
@@ -22,8 +29,15 @@ body.ready .bar { opacity: 1; }
 .brand { display: flex; align-items: center; gap: 10px; }
 .seal { writing-mode: vertical-rl; font-family: "Noto Serif TC", serif; font-weight: 600; font-size: 12px; line-height: 1;
   color: #f6e9e2; background: var(--zhu); padding: 5px 4px; border-radius: 2px; letter-spacing: 1px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.25); }
-.name { font-family: "Noto Serif TC", serif; font-weight: 600; letter-spacing: .3em; font-size: 17px; }
-.tools { display: flex; gap: 6px; }
+.name { font-weight: 600; letter-spacing: .3em; font-size: 17px; }
+.tools { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: rgba(158,54,45,.75); color: #fff6ee; }
+#lang { font: inherit; font-size: 13px; color: var(--paper); background: var(--glass); border: 1px solid var(--line); border-radius: 3px;
+  padding: 6px 6px; cursor: pointer; backdrop-filter: blur(6px); }
+#lang option { background: #1a120c; color: var(--paper); }
 
 button, .btn { font: inherit; font-size: 13px; color: var(--paper); background: var(--glass); border: 1px solid var(--line);
   padding: 6px 11px; border-radius: 3px; cursor: pointer; text-decoration: none; backdrop-filter: blur(6px);
@@ -49,12 +63,13 @@ body.ready #status { opacity: 1; }
 
 .panel { position: fixed; z-index: 10; top: 58px; background: rgba(16,11,8,.9); border: 1px solid var(--line); border-radius: 4px;
   padding: 16px 20px; backdrop-filter: blur(10px); max-height: calc(100% - 150px); overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
-.panel h2 { margin: 0 0 12px; font-family: "Noto Serif TC", serif; letter-spacing: .3em; font-size: 16px; color: #e9c9b0; }
+.panel h2 { margin: 0 0 12px; letter-spacing: .2em; font-size: 16px; color: #e9c9b0; }
 .panel .close { position: absolute; top: 8px; right: 8px; padding: 2px 9px; }
 #toc { right: 16px; width: min(360px, calc(100% - 32px)); }
 #toc ol { list-style: none; margin: 0; padding: 0; }
+#toc ol { font-feature-settings: normal; }
 #toc li { display: grid; grid-template-columns: 3.2em 1fr 2em; gap: 8px; padding: 6px 6px; border-bottom: 1px solid rgba(239,230,207,.07);
-  cursor: pointer; font-family: "Noto Serif TC", "Noto Serif KR", serif; font-size: 14px; }
+  cursor: pointer; font-size: 14px; }
 #toc li:hover { background: rgba(158,54,45,.18); }
 #toc li.cur { background: rgba(158,54,45,.32); }
 #toc .tn { color: #e2a08f; }
@@ -79,7 +94,8 @@ body.ready #status { opacity: 1; }
 @media (max-width: 720px) {
   .name { display: none; }
   #slider { display: none; }
-  .tools button, .tools .btn { padding: 5px 8px; font-size: 12px; }
+  .tools button, .tools .btn, #lang { padding: 5px 8px; font-size: 12px; }
+  .tools .opt { display: none; }
   .nav:not(.main) { display: none; }
   #status { bottom: 60px; font-size: 11px; }
 }

@@ -147,7 +147,7 @@ export class TexFactory {
 
   // ---------------- 表紙 (cover) ----------------
   // rgb: dyed cover colour (sRGB); a: relief height of the 菱花 stamp.
-  async coverArt({ title, holes, W, H, ud, withTitle }) {
+  async coverArt({ title, font = 'Noto Serif TC', holes, W, H, ud, withTitle }) {
     const w = 1024, h = Math.round(w * H / W);
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const g = cv.getContext('2d', { willReadFrequently: true });
@@ -225,7 +225,7 @@ export class TexFactory {
       const chars = [...title];
       const fs = Math.min(slip.w * 0.62, (slip.h - 60) / chars.length * 0.86);
       g.fillStyle = '#17110d'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = `600 ${fs}px "Noto Serif TC", "Noto Serif KR", "Noto Serif CJK TC", "Noto Serif CJK KR", serif`;
+      g.font = `600 ${fs}px "${font}", "Noto Serif TC", "Noto Serif SC", "Noto Serif CJK TC", "Noto Serif CJK SC", "Noto Serif CJK KR", serif`;
       const step = (slip.h - 50) / chars.length;
       chars.forEach((c, i) => g.fillText(c, slip.x + slip.w / 2, slip.y + 25 + step * (i + 0.5)));
     }
